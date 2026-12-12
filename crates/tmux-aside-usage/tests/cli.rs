@@ -28,6 +28,7 @@ impl Home {
         command
             .args(args)
             .env("TMUX_ASIDE_LANG", "en")
+            .env_remove("TMUX")
             .env("XDG_STATE_HOME", self.0.join("state"))
             .env("CLAUDE_CONFIG_DIR", self.0.join("claude"))
             .env(
@@ -245,4 +246,58 @@ fn setup_wraps_the_claude_statusline_once_and_keeps_the_rest() {
     );
     assert_eq!(written["model"], "opus");
     assert!(settings.with_extension("json.bak").exists());
+}
+
+#[test]
+fn inside_tmux_the_plugin_publishes_its_status_line_as_a_global_option() {
+    let home = Home::new();
+    home.fake_codex(25);
+    let script = home.0.join("bin/tmux");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"$(dirname \"$0\")/tmux-args\"\n",
+    )
+    .unwrap();
+    Command::new("chmod")
+        .arg("+x")
+        .arg(&script)
+        .status()
+        .unwrap();
+
+    home.command(&[])
+        .env("TMUX", "/tmp/fake,1,0")
+        .output()
+        .unwrap();
+
+    let args = std::fs::read_to_string(home.0.join("bin/tmux-args")).unwrap();
+    assert_eq!(
+        args.lines().collect::<Vec<_>>(),
+        [
+            "set-option",
+            "-g",
+            "@tmux_aside_usage",
+            "Codex 7d #[fg=green]25%#[default]"
+        ]
+    );
+}
+
+#[test]
+fn outside_tmux_the_plugin_publishes_nothing() {
+    let home = Home::new();
+    home.fake_codex(25);
+    let script = home.0.join("bin/tmux");
+    std::fs::write(
+        &script,
+        "#!/bin/sh\ntouch \"$(dirname \"$0\")/tmux-called\"\n",
+    )
+    .unwrap();
+    Command::new("chmod")
+        .arg("+x")
+        .arg(&script)
+        .status()
+        .unwrap();
+
+    home.command(&[]).output().unwrap();
+
+    assert!(!home.0.join("bin/tmux-called").exists());
 }

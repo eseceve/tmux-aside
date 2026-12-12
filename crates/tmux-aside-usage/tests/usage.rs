@@ -2,7 +2,7 @@ use serde_json::json;
 use tmux_aside::i18n::Language;
 use tmux_aside::protocol::Tone;
 use tmux_aside_usage::{
-    Window, claude_windows, codex_windows, format_remaining, rows, statusline_command,
+    Window, claude_windows, codex_windows, format_remaining, rows, status_line, statusline_command,
     wrapped_statusline,
 };
 
@@ -20,11 +20,13 @@ fn claude_windows_come_from_the_statusline_rate_limits() {
         [
             Window {
                 label: "5 hours".to_string(),
+                minutes: 300,
                 used_percent: 34.5,
                 resets_at: NOW + 3_600
             },
             Window {
                 label: "Weekly".to_string(),
+                minutes: 10_080,
                 used_percent: 12.0,
                 resets_at: NOW + 86_400 * 3
             },
@@ -54,6 +56,7 @@ fn codex_windows_are_named_by_their_duration_not_their_slot() {
         codex_windows(&result, NOW, Language::En),
         [Window {
             label: "Weekly".to_string(),
+            minutes: 10_080,
             used_percent: 0.0,
             resets_at: NOW + 600
         }]
@@ -78,6 +81,7 @@ fn rows_group_windows_by_tool_with_percent_and_time_to_reset() {
         "Claude".to_string(),
         vec![Window {
             label: "5 hours".to_string(),
+            minutes: 300,
             used_percent: 34.4,
             resets_at: NOW + 2 * 3_600 + 10 * 60,
         }],
@@ -94,6 +98,7 @@ fn rows_group_windows_by_tool_with_percent_and_time_to_reset() {
 fn rows_carry_a_meter_and_line_up_across_tools() {
     let window = |label: &str, used_percent, hours: u64| Window {
         label: label.to_string(),
+        minutes: 300,
         used_percent,
         resets_at: NOW + hours * 3_600,
     };
@@ -128,6 +133,7 @@ fn usage_is_colored_by_how_close_it_is_to_the_limit() {
             "Codex".to_string(),
             vec![Window {
                 label: "Weekly".to_string(),
+                minutes: 10_080,
                 used_percent,
                 resets_at: NOW + 60,
             }],
@@ -171,6 +177,7 @@ fn only_the_meter_is_colored_and_the_detail_stays_muted() {
         "Claude".to_string(),
         vec![Window {
             label: "Weekly".to_string(),
+            minutes: 10_080,
             used_percent: 95.0,
             resets_at: NOW + 60,
         }],
@@ -213,4 +220,27 @@ fn windows_and_missing_data_are_shown_in_spanish() {
         .collect();
 
     assert_eq!(texts, ["5 horas", "Semanal", "3 días ", "sin datos"]);
+}
+
+#[test]
+fn the_status_line_summarizes_every_tool_with_colored_percents() {
+    let window = |minutes, used_percent| Window {
+        label: String::new(),
+        minutes,
+        used_percent,
+        resets_at: NOW + 60,
+    };
+    let tools = vec![
+        (
+            "Claude".to_string(),
+            vec![window(300, 21.0), window(10_080, 71.0)],
+        ),
+        ("Codex".to_string(), vec![window(4_320, 95.4)]),
+        ("Agy".to_string(), vec![]),
+    ];
+
+    assert_eq!(
+        status_line(&tools),
+        "Claude 5h #[fg=green]21%#[default] 7d #[fg=yellow]71%#[default] · Codex 3d #[fg=red]95%#[default]"
+    );
 }

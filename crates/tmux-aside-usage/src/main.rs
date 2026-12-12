@@ -12,7 +12,8 @@ use tmux_aside::i18n::Language;
 use tmux_aside::protocol::{PLUGIN_PROTOCOL, PluginMessage};
 use tmux_aside_agents::processes::pane_process;
 use tmux_aside_usage::{
-    claude_windows, codex_windows, messages, rows, statusline_command, wrapped_statusline,
+    STATUS_OPTION, claude_windows, codex_windows, messages, rows, status_line, statusline_command,
+    wrapped_statusline,
 };
 
 const CODEX_TIMEOUT: Duration = Duration::from_secs(20);
@@ -126,6 +127,7 @@ fn run_plugin(codex_interval: Duration, only_running: bool) -> Result<()> {
             .unwrap_or_default();
         tools.push(("Codex".to_string(), codex));
     }
+    publish_status_line(&status_line(&tools));
     let rows = rows(&tools, now, language);
     print(&PluginMessage::Hello {
         protocol: PLUGIN_PROTOCOL,
@@ -136,6 +138,23 @@ fn run_plugin(codex_interval: Duration, only_running: bool) -> Result<()> {
         summary: None,
         rows,
     })
+}
+
+fn publish_status_line(line: &str) {
+    if std::env::var_os("TMUX").is_none() {
+        return;
+    }
+    match Process::new("tmux")
+        .args(["set-option", "-g", STATUS_OPTION, line])
+        .output()
+    {
+        Ok(output) if !output.status.success() => eprintln!(
+            "tmux set-option {STATUS_OPTION}: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ),
+        Err(error) => eprintln!("tmux set-option {STATUS_OPTION}: {error}"),
+        Ok(_) => {}
+    }
 }
 
 /// Commands running in the panes of the tmux server, looking behind launchers such as

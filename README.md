@@ -338,6 +338,12 @@ Shows how much of the Claude and Codex plan limits you have used, with the time 
 
 - `--only-running`: hide a tool when none of its agents is running.
 
+While it runs inside tmux, the plugin also publishes a one-line summary as the global option `@tmux_aside_usage`, such as `Claude 5h 21% 7d 71% · Codex 7d 6%`, each percent colored like the meters. Show it in your status bar:
+
+```tmux
+set -g status-left '%H:%M #{@tmux_aside_usage} '
+```
+
 ### clock
 
 The time in several zones: `args: ["America/Santiago=Santiago", "Europe/Madrid=Madrid"]`. The clock of your system's zone is highlighted. Pair it with `title: ${today}` to show the date.

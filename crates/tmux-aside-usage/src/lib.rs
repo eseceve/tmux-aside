@@ -44,6 +44,8 @@ pub fn messages(language: Language) -> &'static Messages {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Window {
     pub label: String,
+    /// Length of the window in minutes, such as 300 for the 5-hour limit.
+    pub minutes: u64,
     pub used_percent: f64,
     /// Unix time in seconds when the window resets.
     pub resets_at: u64,
@@ -54,14 +56,15 @@ pub struct Window {
 pub fn claude_windows(rate_limits: &Value, now: u64, language: Language) -> Vec<Window> {
     let messages = messages(language);
     [
-        ("five_hour", messages.five_hours),
-        ("seven_day", messages.weekly),
+        ("five_hour", messages.five_hours, 300),
+        ("seven_day", messages.weekly, 10_080),
     ]
     .into_iter()
-    .filter_map(|(key, label)| {
+    .filter_map(|(key, label, minutes)| {
         let window = rate_limits.get(key)?;
         Some(Window {
             label: label.to_string(),
+            minutes,
             used_percent: window.get("used_percentage")?.as_f64()?,
             resets_at: window.get("resets_at")?.as_u64()?,
         })
@@ -80,6 +83,7 @@ pub fn codex_windows(result: &Value, now: u64, language: Language) -> Vec<Window
             let minutes = window.get("windowDurationMins")?.as_u64()?;
             Some(Window {
                 label: window_label(minutes, language),
+                minutes,
                 used_percent: window.get("usedPercent")?.as_f64()?,
                 resets_at: window.get("resetsAt")?.as_u64()?,
             })
@@ -108,15 +112,10 @@ pub fn rows(tools: &[(String, Vec<Window>)], now: u64, language: Language) -> Ve
             rows.push(row);
         }
         for window in windows {
-            let meter_tone = match window.used_percent {
-                used if used >= 90.0 => Tone::Danger,
-                used if used >= 70.0 => Tone::Warning,
-                _ => Tone::Success,
-            };
             rows.push(Row {
                 group: Some(tool.clone()),
                 detail_tone: Tone::Muted,
-                meter_tone,
+                meter_tone: usage_tone(window.used_percent),
                 meter: Some(window.used_percent.clamp(0.0, 100.0).round() as u8),
                 ..Row::with_detail(
                     format!("{:<label_width$}", window.label),
@@ -139,6 +138,38 @@ pub fn rows(tools: &[(String, Vec<Window>)], now: u64, language: Language) -> Ve
         *detail = format!("{detail:>detail_width$}");
     }
     rows
+}
+
+/// tmux global option where the usage plugin publishes a one-line summary, so that
+/// `status-left` or `status-right` can show it.
+pub const STATUS_OPTION: &str = "@tmux_aside_usage";
+
+/// One-line summary for the tmux status bar, such as `Claude 5h 21% 7d 71% · Codex 7d 6%`,
+/// with each percent colored like the sidebar's meters. Tools without windows are left out.
+pub fn status_line(tools: &[(String, Vec<Window>)]) -> String {
+    tools
+        .iter()
+        .filter(|(_, windows)| !windows.is_empty())
+        .map(|(tool, windows)| {
+            let windows: Vec<String> = windows
+                .iter()
+                .map(|window| {
+                    let color = match usage_tone(window.used_percent) {
+                        Tone::Danger => "red",
+                        Tone::Warning => "yellow",
+                        _ => "green",
+                    };
+                    format!(
+                        "{} #[fg={color}]{:.0}%#[default]",
+                        short_label(window.minutes),
+                        window.used_percent
+                    )
+                })
+                .collect();
+            format!("{tool} {}", windows.join(" "))
+        })
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// Formats a number of seconds as `45m`, `2h10m` or `3d5h`.
@@ -167,6 +198,22 @@ pub fn wrapped_statusline(command: &str) -> Option<String> {
         return None;
     }
     shell_unquote(original)
+}
+
+fn usage_tone(used_percent: f64) -> Tone {
+    match used_percent {
+        used if used >= 90.0 => Tone::Danger,
+        used if used >= 70.0 => Tone::Warning,
+        _ => Tone::Success,
+    }
+}
+
+fn short_label(minutes: u64) -> String {
+    if minutes.is_multiple_of(1_440) {
+        format!("{}d", minutes / 1_440)
+    } else {
+        format!("{}h", minutes / 60)
+    }
 }
 
 fn window_label(minutes: u64, language: Language) -> String {
