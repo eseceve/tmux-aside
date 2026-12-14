@@ -1,6 +1,7 @@
 use serde_json::Value;
 use tmux_aside::i18n::Language;
 use tmux_aside::protocol::{Row, Tone};
+use tmux_aside::view::Theme;
 
 const STATUSLINE_MARKER: &str = " statusline ";
 
@@ -145,8 +146,9 @@ pub fn rows(tools: &[(String, Vec<Window>)], now: u64, language: Language) -> Ve
 pub const STATUS_OPTION: &str = "@tmux_aside_usage";
 
 /// One-line summary for the tmux status bar, such as `Claude 5h 21% 7d 71% · Codex 7d 6%`,
-/// with each percent colored like the sidebar's meters. Tools without windows are left out.
-pub fn status_line(tools: &[(String, Vec<Window>)]) -> String {
+/// with each percent colored like the sidebar's meters in `theme`. Tools without windows are
+/// left out.
+pub fn status_line(tools: &[(String, Vec<Window>)], theme: &Theme) -> String {
     tools
         .iter()
         .filter(|(_, windows)| !windows.is_empty())
@@ -154,11 +156,9 @@ pub fn status_line(tools: &[(String, Vec<Window>)]) -> String {
             let windows: Vec<String> = windows
                 .iter()
                 .map(|window| {
-                    let color = match usage_tone(window.used_percent) {
-                        Tone::Danger => "red",
-                        Tone::Warning => "yellow",
-                        _ => "green",
-                    };
+                    let color = theme
+                        .tmux_color(usage_tone(window.used_percent))
+                        .unwrap_or_else(|| "default".to_string());
                     format!(
                         "{} #[fg={color}]{:.0}%#[default]",
                         short_label(window.minutes),

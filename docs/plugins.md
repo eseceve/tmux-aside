@@ -17,6 +17,8 @@ sections:
 
 `$TMUX_ASIDE_LANG` holds the language of the sidebar (`en` or `es`, from the `language` key of the config or the user's locale). Plugins that show text of their own can use it to pick their language; more languages may be added later, so fall back to English for any value you do not know.
 
+`$TMUX_ASIDE_THEME_MUTED`, `$TMUX_ASIDE_THEME_ACCENT`, `$TMUX_ASIDE_THEME_SUCCESS`, `$TMUX_ASIDE_THEME_WARNING` and `$TMUX_ASIDE_THEME_DANGER` hold the colors of the `theme` (color names such as `lightred`, a number from 0 to 255, or `#rrggbb`), for plugins that draw outside the sidebar, such as in the tmux status bar.
+
 ## The protocol
 
 Messages are JSON objects, one per line, with a `type`. The current protocol version is `1`.

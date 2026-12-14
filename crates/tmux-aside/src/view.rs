@@ -178,7 +178,76 @@ impl Theme {
             Tone::Plain => None,
         }
     }
+
+    /// Environment variables that pass the theme's tone colors to plugins.
+    pub fn vars(&self) -> [(&'static str, &str); 5] {
+        [
+            (THEME_VARS[0], &self.muted),
+            (THEME_VARS[1], &self.accent),
+            (THEME_VARS[2], &self.success),
+            (THEME_VARS[3], &self.warning),
+            (THEME_VARS[4], &self.danger),
+        ]
+    }
+
+    /// Theme read from the variables of [`Theme::vars`] through `var`. A missing or
+    /// invalid color keeps its default.
+    pub fn from_vars(var: impl Fn(&str) -> Option<String>) -> Self {
+        let default = Theme::default();
+        let color = |name: &str, default: String| {
+            var(name)
+                .filter(|value| value.parse::<ratatui::style::Color>().is_ok())
+                .unwrap_or(default)
+        };
+        Theme {
+            muted: color(THEME_VARS[0], default.muted),
+            accent: color(THEME_VARS[1], default.accent),
+            success: color(THEME_VARS[2], default.success),
+            warning: color(THEME_VARS[3], default.warning),
+            danger: color(THEME_VARS[4], default.danger),
+            selection: None,
+            current: None,
+        }
+    }
+
+    /// Color configured for `tone`, written as a tmux style colour such as `brightred`,
+    /// `colour208` or `#f1c21b`.
+    pub fn tmux_color(&self, tone: Tone) -> Option<String> {
+        use ratatui::style::Color;
+        let color = self.color(tone)?.parse::<Color>().ok()?;
+        Some(match color {
+            Color::Reset => "default".to_string(),
+            Color::Black => "black".to_string(),
+            Color::Red => "red".to_string(),
+            Color::Green => "green".to_string(),
+            Color::Yellow => "yellow".to_string(),
+            Color::Blue => "blue".to_string(),
+            Color::Magenta => "magenta".to_string(),
+            Color::Cyan => "cyan".to_string(),
+            Color::Gray => "white".to_string(),
+            Color::DarkGray => "brightblack".to_string(),
+            Color::LightRed => "brightred".to_string(),
+            Color::LightGreen => "brightgreen".to_string(),
+            Color::LightYellow => "brightyellow".to_string(),
+            Color::LightBlue => "brightblue".to_string(),
+            Color::LightMagenta => "brightmagenta".to_string(),
+            Color::LightCyan => "brightcyan".to_string(),
+            Color::White => "brightwhite".to_string(),
+            Color::Rgb(red, green, blue) => format!("#{red:02x}{green:02x}{blue:02x}"),
+            Color::Indexed(index) => format!("colour{index}"),
+        })
+    }
 }
+
+/// Names of the environment variables that pass the theme to plugins, in the order of
+/// [`Theme::vars`].
+pub const THEME_VARS: [&str; 5] = [
+    "TMUX_ASIDE_THEME_MUTED",
+    "TMUX_ASIDE_THEME_ACCENT",
+    "TMUX_ASIDE_THEME_SUCCESS",
+    "TMUX_ASIDE_THEME_WARNING",
+    "TMUX_ASIDE_THEME_DANGER",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct View {

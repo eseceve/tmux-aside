@@ -358,6 +358,20 @@ fn plugins_receive_the_configured_language() {
 }
 
 #[test]
+fn plugins_receive_the_theme_colors() {
+    let daemon = Daemon::with_config(&format!(
+        "theme:\n  warning: \"#f1c21b\"\n{}",
+        config(&[section(&fixture("theme"), &[], "    interval: 1s\n")])
+    ));
+
+    let view = daemon
+        .connect()
+        .view_where("snapshot", |view| first_row(view) != "loading...");
+
+    assert_eq!(first_row(&view), "#f1c21b");
+}
+
+#[test]
 fn sections_wait_in_the_configured_language() {
     let daemon = Daemon::with_config(&format!(
         "language: es\n{}",

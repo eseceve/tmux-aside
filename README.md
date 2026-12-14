@@ -338,7 +338,7 @@ Shows how much of the Claude and Codex plan limits you have used, with the time 
 
 - `--only-running`: hide a tool when none of its agents is running.
 
-While it runs inside tmux, the plugin also publishes a one-line summary as the global option `@tmux_aside_usage`, such as `Claude 5h 21% 7d 71% · Codex 7d 6%`, each percent colored like the meters. Show it in your status bar:
+While it runs inside tmux, the plugin also publishes a one-line summary as the global option `@tmux_aside_usage`, such as `Claude 5h 21% 7d 71% · Codex 7d 6%`, each percent colored like the meters with the colors of your `theme`. To show it only in the status bar, keep the section with `hidden: true`: the option is updated only while the plugin runs. Show it in your status bar:
 
 ```tmux
 set -g status-left '%H:%M #{@tmux_aside_usage} '

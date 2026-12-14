@@ -1,6 +1,7 @@
 use serde_json::json;
 use tmux_aside::i18n::Language;
 use tmux_aside::protocol::Tone;
+use tmux_aside::view::Theme;
 use tmux_aside_usage::{
     Window, claude_windows, codex_windows, format_remaining, rows, status_line, statusline_command,
     wrapped_statusline,
@@ -240,7 +241,34 @@ fn the_status_line_summarizes_every_tool_with_colored_percents() {
     ];
 
     assert_eq!(
-        status_line(&tools),
+        status_line(&tools, &Theme::default()),
         "Claude 5h #[fg=green]21%#[default] 7d #[fg=yellow]71%#[default] · Codex 3d #[fg=red]95%#[default]"
+    );
+}
+
+#[test]
+fn the_status_line_uses_the_theme_colors_of_the_meters() {
+    let window = |used_percent| Window {
+        label: String::new(),
+        minutes: 300,
+        used_percent,
+        resets_at: NOW + 60,
+    };
+    let theme = Theme {
+        success: "lightgreen".to_string(),
+        warning: "#f1c21b".to_string(),
+        danger: "196".to_string(),
+        ..Theme::default()
+    };
+
+    assert_eq!(
+        status_line(
+            &[(
+                "Claude".to_string(),
+                vec![window(10.0), window(75.0), window(90.0)]
+            )],
+            &theme
+        ),
+        "Claude 5h #[fg=brightgreen]10%#[default] 5h #[fg=#f1c21b]75%#[default] 5h #[fg=colour196]90%#[default]"
     );
 }

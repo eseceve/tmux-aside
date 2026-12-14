@@ -1,5 +1,5 @@
-use tmux_aside::protocol::Row;
-use tmux_aside::view::{Cursor, Key, Section, Target, View};
+use tmux_aside::protocol::{Row, Tone};
+use tmux_aside::view::{Cursor, Key, Section, Target, Theme, View};
 
 fn section(title: &str, rows: usize, max_height: Option<usize>) -> Section {
     Section::new(
@@ -480,4 +480,64 @@ fn selected_rows_resolve_actions_bound_to_other_keys() {
     let action = view.selected_action("p").unwrap();
     assert_eq!(action.cwd.as_deref(), Some("/repo"));
     assert_eq!(view.selected_action("x"), None);
+}
+
+#[test]
+fn the_theme_travels_through_its_variables() {
+    let theme = Theme {
+        warning: "#f1c21b".to_string(),
+        ..Theme::default()
+    };
+    let vars: Vec<(String, String)> = theme
+        .vars()
+        .into_iter()
+        .map(|(name, value)| (name.to_string(), value.to_string()))
+        .collect();
+
+    let read = Theme::from_vars(|name| {
+        vars.iter()
+            .find(|(var, _)| var == name)
+            .map(|(_, value)| value.clone())
+    });
+
+    assert_eq!(read, theme);
+}
+
+#[test]
+fn missing_or_invalid_theme_variables_keep_the_default_colors() {
+    let theme = Theme::from_vars(|name| (name == "TMUX_ASIDE_THEME_DANGER").then(|| "nope".into()));
+
+    assert_eq!(theme, Theme::default());
+}
+
+#[test]
+fn theme_colors_are_written_as_tmux_colours() {
+    let theme = Theme {
+        muted: "darkgray".to_string(),
+        accent: "208".to_string(),
+        success: "lightgreen".to_string(),
+        warning: "#F1C21B".to_string(),
+        danger: "red".to_string(),
+        ..Theme::default()
+    };
+
+    assert_eq!(
+        [
+            Tone::Muted,
+            Tone::Accent,
+            Tone::Success,
+            Tone::Warning,
+            Tone::Danger,
+            Tone::Plain
+        ]
+        .map(|tone| theme.tmux_color(tone)),
+        [
+            Some("brightblack".to_string()),
+            Some("colour208".to_string()),
+            Some("brightgreen".to_string()),
+            Some("#f1c21b".to_string()),
+            Some("red".to_string()),
+            None
+        ]
+    );
 }

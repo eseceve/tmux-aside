@@ -15,6 +15,7 @@ use crate::config::{Mode, SectionConfig};
 use crate::i18n::{LANGUAGE_VAR, Language};
 use crate::protocol::{PLUGIN_PROTOCOL, PluginMessage, Row};
 use crate::title;
+use crate::view::Theme;
 
 const POLL: Duration = Duration::from_millis(20);
 const MAX_BACKOFF: Duration = Duration::from_secs(300);
@@ -47,6 +48,7 @@ pub fn spawn(
     section: SectionConfig,
     log: PathBuf,
     language: Language,
+    theme: Theme,
     stop: Arc<AtomicBool>,
     publish: impl Fn(Update) + Send + 'static,
 ) -> JoinHandle<()> {
@@ -57,6 +59,7 @@ pub fn spawn(
             section,
             log,
             language,
+            theme,
             stop,
         };
         match supervisor.section.mode {
@@ -72,6 +75,7 @@ struct Supervisor {
     section: SectionConfig,
     log: PathBuf,
     language: Language,
+    theme: Theme,
     stop: Arc<AtomicBool>,
 }
 
@@ -203,6 +207,7 @@ impl Supervisor {
         let mut child = Command::new(&executable)
             .args(&self.section.args)
             .env(LANGUAGE_VAR, self.language.code())
+            .envs(self.theme.vars())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(stderr)

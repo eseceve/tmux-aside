@@ -266,6 +266,7 @@ fn inside_tmux_the_plugin_publishes_its_status_line_as_a_global_option() {
 
     home.command(&[])
         .env("TMUX", "/tmp/fake,1,0")
+        .env("TMUX_ASIDE_THEME_SUCCESS", "#42be65")
         .output()
         .unwrap();
 
@@ -276,7 +277,7 @@ fn inside_tmux_the_plugin_publishes_its_status_line_as_a_global_option() {
             "set-option",
             "-g",
             "@tmux_aside_usage",
-            "Codex 7d #[fg=green]25%#[default]"
+            "Codex 7d #[fg=#42be65]25%#[default]"
         ]
     );
 }

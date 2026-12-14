@@ -18,7 +18,7 @@ use crate::i18n::Language;
 use crate::plugin::{self, Update};
 use crate::protocol::{Action, ClientMessage, DaemonMessage, Row};
 use crate::title;
-use crate::view::{Key, Section, View};
+use crate::view::{Key, Section, Theme, View};
 
 const TICK: Duration = Duration::from_millis(100);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(1);
@@ -129,7 +129,7 @@ pub fn run(socket: &Path, idle_timeout: Duration) -> Result<()> {
     let mut configs = loaded.sections.clone();
     let mut auto_reload = loaded.auto_reload;
     let mut enter = loaded.enter;
-    let mut plugins = start_plugins(loaded.sections, view.language, &events, 0);
+    let mut plugins = start_plugins(loaded.sections, view.language, &view.theme, &events, 0);
     let mut retired = Vec::new();
     let config_path = config::default_path().ok();
     let mut config_modified = modified(config_path.as_deref());
@@ -230,7 +230,13 @@ pub fn run(socket: &Path, idle_timeout: Duration) -> Result<()> {
             let generation = plugins.generation + 1;
             plugins.stop.store(true, Ordering::Relaxed);
             retired.append(&mut plugins.supervisors);
-            plugins = start_plugins(loaded.sections, view.language, &events, generation);
+            plugins = start_plugins(
+                loaded.sections,
+                view.language,
+                &view.theme,
+                &events,
+                generation,
+            );
             clients.retain(|_, stream| send(stream, &view).is_ok());
         }
         if clients.is_empty() {
@@ -455,6 +461,7 @@ fn load() -> Loaded {
 fn start_plugins(
     sections: Vec<SectionConfig>,
     language: Language,
+    theme: &Theme,
     events: &Sender<Event>,
     generation: usize,
 ) -> Plugins {
@@ -475,9 +482,17 @@ fn start_plugins(
                 Err(_) => PathBuf::from("/dev/null"),
             };
             let events = events.clone();
-            plugin::spawn(index, section, log, language, stop.clone(), move |update| {
-                let _ = events.send(Event::Section(generation, update));
-            })
+            plugin::spawn(
+                index,
+                section,
+                log,
+                language,
+                theme.clone(),
+                stop.clone(),
+                move |update| {
+                    let _ = events.send(Event::Section(generation, update));
+                },
+            )
         })
         .collect();
     Plugins {

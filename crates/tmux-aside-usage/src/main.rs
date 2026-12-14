@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use tmux_aside::config::{parse_duration, state_dir};
 use tmux_aside::i18n::Language;
 use tmux_aside::protocol::{PLUGIN_PROTOCOL, PluginMessage};
+use tmux_aside::view::Theme;
 use tmux_aside_agents::processes::pane_process;
 use tmux_aside_usage::{
     STATUS_OPTION, claude_windows, codex_windows, messages, rows, status_line, statusline_command,
@@ -127,7 +128,10 @@ fn run_plugin(codex_interval: Duration, only_running: bool) -> Result<()> {
             .unwrap_or_default();
         tools.push(("Codex".to_string(), codex));
     }
-    publish_status_line(&status_line(&tools));
+    publish_status_line(&status_line(
+        &tools,
+        &Theme::from_vars(|name| std::env::var(name).ok()),
+    ));
     let rows = rows(&tools, now, language);
     print(&PluginMessage::Hello {
         protocol: PLUGIN_PROTOCOL,
