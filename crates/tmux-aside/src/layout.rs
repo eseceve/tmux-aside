@@ -71,6 +71,12 @@ impl LayoutLine {
 /// the last followed by a blank line. When space runs out the bottom sections are kept and the top
 /// ones are cut, scrolled so the selected line stays visible.
 pub fn layout(view: &View, options: &LayoutOptions) -> Vec<LayoutLine> {
+    layout_from(view, options, &mut 0)
+}
+
+/// Like [`layout`] for a sidebar that stays on screen: `top` is the first line of the top
+/// sections it showed last, and only moves when the selected lines would leave the screen.
+pub fn layout_from(view: &View, options: &LayoutOptions, top: &mut usize) -> Vec<LayoutLine> {
     let (width, height) = (options.width, options.height);
     let pinned = |pin: Pin| -> Vec<LayoutLine> {
         let mut lines = Vec::new();
@@ -103,17 +109,37 @@ pub fn layout(view: &View, options: &LayoutOptions) -> Vec<LayoutLine> {
     bottom.truncate(height);
     let mut lines = pinned(Pin::Top);
     let available = height - bottom.len();
-    if let Some(last) = lines.iter().rposition(|line| line.selected)
-        && last >= available
-    {
-        lines.drain(..last + 1 - available);
-    }
+    *top = scroll_top(&lines, available, *top);
+    lines.drain(..*top);
     lines.truncate(available);
     while lines.len() + bottom.len() < height {
         lines.push(plain(LineKind::Blank, " ".repeat(width)));
     }
     lines.extend(bottom);
     lines
+}
+
+/// The first of `lines` to show on `available` lines, staying as close to `top` as the
+/// selection allows and not starting in the middle of a row.
+fn scroll_top(lines: &[LayoutLine], available: usize, top: usize) -> usize {
+    let mut top = top.min(lines.len().saturating_sub(available));
+    let Some(first) = lines.iter().position(|line| line.selected) else {
+        return top;
+    };
+    let end = lines
+        .iter()
+        .rposition(|line| line.selected)
+        .unwrap_or(first)
+        + 1;
+    top = top.max(end.saturating_sub(available)).min(first);
+    let continues = |index: usize| {
+        lines[index].kind == LineKind::Blank
+            || lines[index].target.is_some() && lines[index].target == lines[index - 1].target
+    };
+    while top > 0 && top < first && continues(top) {
+        top += 1;
+    }
+    top
 }
 
 /// The help shown over the sidebar: the sidebar's own keys, then the actions of the selected
