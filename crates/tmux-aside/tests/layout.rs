@@ -1,4 +1,4 @@
-use tmux_aside::layout::{LayoutLine, LayoutOptions, LineKind, help, layout};
+use tmux_aside::layout::{LayoutLine, LayoutOptions, LineKind, help, layout, layout_from};
 use tmux_aside::protocol::{Align, Link, Row, Tone};
 use tmux_aside::view::{Density, Key, Pin, Section, View};
 
@@ -18,6 +18,20 @@ fn texts(view: &View, width: usize, height: usize) -> Vec<String> {
     lay(view, width, height)
         .into_iter()
         .map(|line| line.text())
+        .collect()
+}
+
+/// What a sidebar that last showed the lines from `top` draws next.
+fn next_texts(view: &View, height: usize, top: &mut usize) -> Vec<String> {
+    let options = LayoutOptions {
+        width: 12,
+        height,
+        spinner_frame: 0,
+        current_window: None,
+    };
+    layout_from(view, &options, top)
+        .into_iter()
+        .map(|line| line.text().trim().to_string())
         .collect()
 }
 
@@ -700,6 +714,76 @@ fn top_sections_scroll_to_keep_the_selection_visible() {
     let lines = texts(&view, 12, 4);
 
     assert_eq!(lines.last().unwrap().trim(), "b2");
+}
+
+#[test]
+fn moving_up_inside_a_scrolled_sidebar_leaves_the_list_still() {
+    let rows = (0..8).map(|row| Row::new(format!("a{row}"))).collect();
+    let mut view = View::new(vec![Section::new("A", rows, None)]);
+    let mut top = 0;
+    for _ in 0..8 {
+        view.apply(Key::Down);
+    }
+    assert_eq!(next_texts(&view, 4, &mut top), ["a4", "a5", "a6", "a7"]);
+
+    view.apply(Key::Up);
+
+    assert_eq!(next_texts(&view, 4, &mut top), ["a4", "a5", "a6", "a7"]);
+    for _ in 0..3 {
+        view.apply(Key::Up);
+    }
+    assert_eq!(next_texts(&view, 4, &mut top), ["a3", "a4", "a5", "a6"]);
+}
+
+#[test]
+fn a_scrolled_sidebar_does_not_start_in_the_middle_of_a_row() {
+    let rows = (0..4)
+        .map(|row| Row {
+            lines: vec![format!("b{row}-1"), format!("b{row}-2")],
+            ..Row::new(format!("a{row}"))
+        })
+        .collect();
+    let mut view = View::new(vec![Section {
+        density: Density::Comfortable,
+        ..Section::new("A", rows, None)
+    }]);
+    for _ in 0..4 {
+        view.apply(Key::Down);
+    }
+
+    assert_eq!(texts(&view, 12, 9)[0].trim(), "a2");
+}
+
+#[test]
+fn a_row_taller_than_the_sidebar_stays_on_its_first_line() {
+    let row = Row {
+        lines: vec!["one".to_string(), "two".to_string()],
+        ..Row::new("a1")
+    };
+    let mut view = View::new(vec![Section::new("A", vec![Row::new("a0"), row], None)]);
+    let mut top = 0;
+    for _ in 0..2 {
+        view.apply(Key::Down);
+    }
+
+    assert_eq!(next_texts(&view, 2, &mut top), ["a1", "one"]);
+    assert_eq!(next_texts(&view, 2, &mut top), ["a1", "one"]);
+}
+
+#[test]
+fn a_taller_sidebar_scrolls_back_to_fill_its_lines() {
+    let rows = (0..8).map(|row| Row::new(format!("a{row}"))).collect();
+    let mut view = View::new(vec![Section::new("A", rows, None)]);
+    let mut top = 0;
+    for _ in 0..8 {
+        view.apply(Key::Down);
+    }
+    next_texts(&view, 4, &mut top);
+
+    assert_eq!(
+        next_texts(&view, 6, &mut top),
+        ["a2", "a3", "a4", "a5", "a6", "a7"]
+    );
 }
 
 #[test]

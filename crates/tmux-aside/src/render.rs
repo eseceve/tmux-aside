@@ -22,7 +22,7 @@ use ratatui::widgets::Paragraph;
 use unicode_width::UnicodeWidthStr;
 
 use crate::i18n::Language;
-use crate::layout::{LayoutLine, LayoutOptions, LineKind, has_spinner, help, layout};
+use crate::layout::{LayoutLine, LayoutOptions, LineKind, has_spinner, help, layout_from};
 use crate::protocol::{ClientMessage, DaemonMessage, Tone};
 use crate::view::{Cursor, Key, Theme, View};
 use crate::{daemon, sidebar, tmux};
@@ -70,6 +70,7 @@ pub fn run(socket: Option<PathBuf>) -> Result<()> {
     let mut focused = false;
     let mut showing_help = false;
     let mut targets: Vec<Option<Cursor>> = Vec::new();
+    let mut top = 0;
     let host = host_size();
     let current_window = host.as_ref().map(|size| size.window_id.clone());
     let mut window_width = host.map(|size| size.window_width);
@@ -91,7 +92,7 @@ pub fn run(socket: Option<PathBuf>) -> Result<()> {
                         .into_iter()
                         .map(|line| styled(line, &view.theme))
                         .collect(),
-                    Some(view) => layout(view, &options)
+                    Some(view) => layout_from(view, &options, &mut top)
                         .into_iter()
                         .inspect(|line| {
                             targets.push(line.target.clone());

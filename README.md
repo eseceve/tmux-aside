@@ -189,7 +189,7 @@ Once a launch's pull request is merged, the [watcher](#watcher) removes its work
 | `?` | Show the keys and the actions of the selected row |
 | any other key | Run the selected row's action bound to that key, if any (e.g. `c` copies a pull request's URL) |
 
-Folds are remembered across restarts. When the sections do not fit, the top ones scroll to keep the selection visible.
+Folds are remembered across restarts. When the sections do not fit, the top ones scroll when the selection would leave the screen.
 
 ## Configuration
 
