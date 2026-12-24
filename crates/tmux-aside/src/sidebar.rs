@@ -49,7 +49,21 @@ pub fn toggle(width: Option<Width>) -> Result<()> {
 }
 
 /// Ensures `window_id` has exactly one sidebar at the configured width.
+///
+/// A window that closes before or during the sync needs no sidebar, so that is not an error.
 pub fn sync_window(window_id: &str) -> Result<()> {
+    match ensure_sidebar(window_id) {
+        Err(_) if window_is_gone(window_id) => Ok(()),
+        result => result,
+    }
+}
+
+fn window_is_gone(window_id: &str) -> bool {
+    tmux::run(&["list-windows", "-a", "-F", "#{window_id}"])
+        .is_ok_and(|windows| windows.lines().all(|window| window != window_id))
+}
+
+fn ensure_sidebar(window_id: &str) -> Result<()> {
     let width = configured_width()?;
     let window_width: u16 =
         tmux::run(&["display-message", "-p", "-t", window_id, "#{window_width}"])?

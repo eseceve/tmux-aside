@@ -52,6 +52,17 @@ fn windows_created_after_on_get_a_sidebar() {
 }
 
 #[test]
+fn syncing_a_window_that_already_closed_succeeds() {
+    let server = TmuxServer::start(1);
+    let window = server.tmux(&["new-window", "-d", "-P", "-F", "#{window_id}"]);
+    server.tmux(&["kill-window", "-t", &window]);
+
+    server.aside(&["_sync", "--window", &window]);
+
+    assert!(server.sidebars().is_empty());
+}
+
+#[test]
 fn off_removes_sidebars_and_its_hooks_but_keeps_user_hooks() {
     let server = TmuxServer::start(2);
     server.tmux(&[
