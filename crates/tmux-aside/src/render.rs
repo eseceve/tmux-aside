@@ -72,7 +72,7 @@ pub fn run(socket: Option<PathBuf>) -> Result<()> {
     let mut targets: Vec<Option<Cursor>> = Vec::new();
     let host = host_size();
     let current_window = host.as_ref().map(|size| size.window_id.clone());
-    let mut window_width = host.map(|size| size.window_width);
+    let mut window_shape = host.map(|size| size.window);
     let mut resize_deadline: Option<Instant> = None;
     let result = (|| -> Result<()> {
         loop {
@@ -131,7 +131,7 @@ pub fn run(socket: Option<PathBuf>) -> Result<()> {
             };
             if resize_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
                 resize_deadline = None;
-                window_width = settle_resize(window_width);
+                window_shape = settle_resize(window_shape);
             }
             let Some(event) = event else { continue };
             match event {
@@ -187,43 +187,60 @@ pub fn run(socket: Option<PathBuf>) -> Result<()> {
     result
 }
 
+#[derive(PartialEq)]
+struct WindowShape {
+    width: u16,
+    pane_ids: Vec<String>,
+}
+
 struct HostSize {
     window_id: String,
-    window_width: u16,
+    window: WindowShape,
     pane_width: u16,
 }
 
 fn host_size() -> Option<HostSize> {
-    let pane = std::env::var("TMUX_PANE").ok()?;
+    let own_pane = std::env::var("TMUX_PANE").ok()?;
     let output = tmux::run(&[
-        "display-message",
-        "-p",
+        "list-panes",
         "-t",
-        &pane,
-        "#{window_id} #{window_width} #{pane_width}",
+        &own_pane,
+        "-F",
+        "#{pane_id} #{pane_width} #{window_id} #{window_width}",
     ])
     .ok()?;
-    let mut fields = output.split(' ');
+    let panes: Vec<Vec<&str>> = output
+        .lines()
+        .map(|line| line.split(' ').collect())
+        .collect();
+    let [_, pane_width, window_id, window_width] =
+        panes.iter().find(|fields| fields[0] == own_pane)?[..]
+    else {
+        return None;
+    };
     Some(HostSize {
-        window_id: fields.next()?.to_string(),
-        window_width: fields.next()?.parse().ok()?,
-        pane_width: fields.next()?.parse().ok()?,
+        window_id: window_id.to_string(),
+        window: WindowShape {
+            width: window_width.parse().ok()?,
+            pane_ids: panes.iter().map(|fields| fields[0].to_string()).collect(),
+        },
+        pane_width: pane_width.parse().ok()?,
     })
 }
 
-/// Treats a pane resize that left the window width unchanged as the user dragging the
-/// sidebar, and returns the window width to compare the next resize against.
-fn settle_resize(previous_window_width: Option<u16>) -> Option<u16> {
+/// Treats a pane resize that left the window's width and panes unchanged as the user
+/// dragging the sidebar, and returns the shape to compare the next resize against.
+fn settle_resize(previous: Option<WindowShape>) -> Option<WindowShape> {
     let Some(size) = host_size() else {
-        return previous_window_width;
+        return previous;
     };
-    let dragged = previous_window_width == Some(size.window_width)
-        && sidebar::expected_width(size.window_width)
+    let dragged = previous.as_ref() == Some(&size.window)
+        && sidebar::expected_width(size.window.width)
             .is_ok_and(|expected| expected != size.pane_width);
     if dragged {
         let _ = sidebar::adopt_manual_resize(&size.window_id, size.pane_width);
     }
-    Some(size.window_width)
+    Some(size.window)
 }
 
 fn spinner_frame() -> usize {

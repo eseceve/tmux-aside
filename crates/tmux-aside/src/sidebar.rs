@@ -76,17 +76,19 @@ fn ensure_sidebar(window_id: &str) -> Result<()> {
         "-t",
         window_id,
         "-F",
-        &format!("#{{pane_id}} #{{?{ROLE_OPTION},1,0}}"),
+        &format!("#{{pane_id}} #{{?{ROLE_OPTION},#{{pane_width}},0}}"),
     ])?;
     let mut panes = panes.lines().filter_map(|line| line.split_once(' '));
     let Some((first_pane, _)) = panes.clone().next() else {
         return Ok(());
     };
-    if let Some((sidebar_pane, _)) = panes.find(|(_, is_sidebar)| *is_sidebar == "1") {
-        tmux::run(&["resize-pane", "-t", sidebar_pane, "-x", &size])?;
-        return Ok(());
+    match panes.find(|(_, sidebar_width)| *sidebar_width != "0") {
+        Some((_, sidebar_width)) if sidebar_width == size => Ok(()),
+        Some((sidebar_pane, _)) => {
+            tmux::run(&["resize-pane", "-t", sidebar_pane, "-x", &size]).map(|_| ())
+        }
+        None => create_sidebar(first_pane, &size),
     }
-    create_sidebar(first_pane, &size)
 }
 
 /// Reacts to the user dragging the sidebar of `window_id` to `pane_width` columns: with an
@@ -111,20 +113,32 @@ pub fn expected_width(window_width: u16) -> Result<u16> {
 
 /// Kills sidebars left alone in their window, which closes that window, and gives the
 /// others back their width after a closed neighbor handed them its space.
+///
+/// Closing panes in many windows at once runs one reap per pane, so everything is read in a
+/// single query and sidebars that already have their width are left alone.
 pub fn reap() -> Result<()> {
+    let width = configured_width()?;
     let panes = tmux::run(&[
         "list-panes",
         "-a",
         "-F",
-        &format!("#{{?{ROLE_OPTION},#{{window_panes}} #{{window_id}} #{{pane_id}},}}"),
+        &format!(
+            "#{{?{ROLE_OPTION},#{{window_panes}} #{{pane_id}} #{{pane_width}} #{{window_width}},}}"
+        ),
     ])?;
     for line in panes.lines() {
         match line.split(' ').collect::<Vec<_>>()[..] {
-            ["1", _, pane_id] => {
+            ["1", pane_id, ..] => {
                 let _ = tmux::run(&["kill-pane", "-t", pane_id]);
             }
-            [_, window_id, _] => {
-                let _ = sync_window(window_id);
+            [_, pane_id, pane_width, window_width] => {
+                let Ok(window_width) = window_width.parse() else {
+                    continue;
+                };
+                let expected = resolve_width(width, window_width).to_string();
+                if pane_width != expected {
+                    let _ = tmux::run(&["resize-pane", "-t", pane_id, "-x", &expected]);
+                }
             }
             _ => {}
         }

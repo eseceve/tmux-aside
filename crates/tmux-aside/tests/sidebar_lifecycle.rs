@@ -257,6 +257,61 @@ fn closing_the_pane_next_to_the_sidebar_keeps_the_sidebar_width() {
 }
 
 #[test]
+fn space_from_a_closed_neighbor_is_not_taken_for_a_drag() {
+    let server = TmuxServer::start(1);
+    server.aside(&["on"]);
+    server.wait_until("client running", |server| {
+        server
+            .sidebars()
+            .iter()
+            .all(|pane| server.capture(&pane.pane_id).contains("Fixture"))
+    });
+    server.tmux(&["set-hook", "-gu", "after-kill-pane[90]"]);
+    server.tmux(&["set-hook", "-gu", "pane-exited[90]"]);
+    let settle = std::time::Duration::from_millis(900);
+    let content = &server.panes()[1].pane_id;
+    let neighbor = server.tmux(&[
+        "split-window",
+        "-hbf",
+        "-d",
+        "-l",
+        "40",
+        "-t",
+        content,
+        "-P",
+        "-F",
+        "#{pane_id}",
+    ]);
+    std::thread::sleep(settle);
+
+    server.tmux(&["kill-pane", "-t", &neighbor]);
+
+    assert!(server.sidebars()[0].width > 25, "{:?}", server.sidebars());
+    std::thread::sleep(settle);
+    assert!(!server.home.path("state/tmux-aside/settings.json").exists());
+
+    server.aside(&["_reap"]);
+
+    assert_eq!(server.sidebars()[0].width, 25);
+}
+
+#[test]
+fn reaping_leaves_sidebars_that_have_their_width_alone() {
+    let server = TmuxServer::start(3);
+    server.aside(&["on"]);
+    server.tmux(&[
+        "set-hook",
+        "-g",
+        "after-resize-pane",
+        "set-option -g @resized yes",
+    ]);
+
+    server.aside(&["_reap"]);
+
+    assert_eq!(server.tmux(&["show-option", "-gqv", "@resized"]), "");
+}
+
+#[test]
 fn a_dragged_width_survives_turning_the_sidebar_off_and_on() {
     let server = TmuxServer::start(1);
     server.aside(&["on"]);
